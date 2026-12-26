@@ -56,33 +56,70 @@ public class Kind(public val value: String) {
 
 /**
  * One rate limit bucket reported by the server. Numbers the server did not send are null.
+ *
+ * A plain class rather than a data class, so fields can be added later without breaking
+ * binary compatibility. Equality, hash code and [toString] compare all fields.
  */
-public data class Limit(
+public class Limit @JvmOverloads constructor(
     /**
      * Identifies the bucket within its scheme: `requests`, `project-tokens`,
      * `priority-input-tokens`, an IETF policy name, or a GitHub resource such as `core`.
      * Never empty.
      */
-    val name: String,
+    public val name: String,
     /** What the bucket counts. */
-    val kind: Kind,
+    public val kind: Kind,
     /** The header family this limit came from. */
-    val scheme: Scheme,
+    public val scheme: Scheme,
     /** Size of the bucket (`x-ratelimit-limit`, `q`, and so on). */
-    val max: Long? = null,
-    val remaining: Long? = null,
+    public val max: Long? = null,
+    public val remaining: Long? = null,
     /** Only sent by some APIs (`x-ratelimit-used` on GitHub). */
-    val used: Long? = null,
+    public val used: Long? = null,
     /**
      * When the bucket is expected to be full again, or for IETF `RateLimit` the end of the
      * effective window.
      */
-    val reset: Instant? = null,
+    public val reset: Instant? = null,
     /** Length of the quota window, if the server says so. */
-    val window: Duration? = null,
+    public val window: Duration? = null,
 ) {
     /** True when the server says nothing is left in this bucket. */
     public val isExhausted: Boolean get() = remaining == 0L
+
+    internal fun copy(
+        name: String = this.name,
+        kind: Kind = this.kind,
+        scheme: Scheme = this.scheme,
+        max: Long? = this.max,
+        remaining: Long? = this.remaining,
+        used: Long? = this.used,
+        reset: Instant? = this.reset,
+        window: Duration? = this.window,
+    ): Limit = Limit(name, kind, scheme, max, remaining, used, reset, window)
+
+    override fun equals(other: Any?): Boolean =
+        this === other || (
+            other is Limit && name == other.name && kind == other.kind && scheme == other.scheme &&
+                max == other.max && remaining == other.remaining && used == other.used &&
+                reset == other.reset && window == other.window
+            )
+
+    override fun hashCode(): Int {
+        var h = name.hashCode()
+        h = 31 * h + kind.hashCode()
+        h = 31 * h + scheme.hashCode()
+        h = 31 * h + (max?.hashCode() ?: 0)
+        h = 31 * h + (remaining?.hashCode() ?: 0)
+        h = 31 * h + (used?.hashCode() ?: 0)
+        h = 31 * h + (reset?.hashCode() ?: 0)
+        h = 31 * h + (window?.hashCode() ?: 0)
+        return h
+    }
+
+    override fun toString(): String =
+        "Limit(name=$name, kind=$kind, scheme=$scheme, max=$max, remaining=$remaining, " +
+            "used=$used, reset=$reset, window=$window)"
 }
 
 /**

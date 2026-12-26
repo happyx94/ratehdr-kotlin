@@ -463,6 +463,21 @@ class ParseTest {
     }
 
     @Test
+    fun limitValueSemantics() {
+        val a = Limit("core", Kind.REQUESTS, Scheme.X_RATELIMIT, 10, 3, 7, NOW, secs(60))
+        val b = Limit("core", Kind.REQUESTS, Scheme.X_RATELIMIT, 10, 3, 7, NOW, secs(60))
+        assertEquals(a, b)
+        assertEquals(a.hashCode(), b.hashCode())
+        assertFalse(a == Limit("core", Kind.REQUESTS, Scheme.X_RATELIMIT, 10, 2, 7, NOW, secs(60)))
+        assertFalse(a == a.copy(window = null))
+        assertEquals(
+            "Limit(name=core, kind=requests, scheme=X_RATELIMIT, max=10, remaining=3, used=7, " +
+                "reset=2026-12-22T02:15:00Z, window=PT1M)",
+            a.toString(),
+        )
+    }
+
+    @Test
     fun goDurations() {
         assertEquals(Duration.ofNanos(1500), GoDuration.parse("1.5us"))
         assertEquals(Duration.ofNanos(2000), GoDuration.parse("2\u00b5s"))
