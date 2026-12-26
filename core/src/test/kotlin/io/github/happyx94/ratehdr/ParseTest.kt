@@ -531,7 +531,7 @@ class HttpDateTest {
             "Tuesday, 22-Dec-26 02:16:00 GMT" to at("2026-12-22T02:16:00Z"),
             "Sunday, 06-Nov-94 08:49:37 GMT" to at("1994-11-06T08:49:37Z"),
             "Friday, 01-Jan-27 00:00:00 GMT" to at("2027-01-01T00:00:00Z"),
-            "Monday, 01-Jan-70 00:00:00 GMT" to at("2070-01-01T00:00:00Z"), // Go's pivot says 1970
+            "Monday, 01-Jan-70 00:00:00 GMT" to at("2070-01-01T00:00:00Z"), // the old 1969 pivot said 1970
             "Tuesday, 22-Dec-76 02:15:00 GMT" to at("2076-12-22T02:15:00Z"), // exactly 50 years ahead
             "Tuesday, 22-Dec-76 02:15:01 GMT" to at("1976-12-22T02:15:01Z"), // one second past that
             "Saturday, 01-Jan-77 00:00:00 GMT" to at("1977-01-01T00:00:00Z"),

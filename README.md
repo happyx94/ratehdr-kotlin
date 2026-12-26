@@ -11,9 +11,7 @@ field. `ratehdr-core` reads all of them into one shape and has no dependencies b
 adds an interceptor that waits the right amount of time on 429 and 503.
 
 Kotlin port of [ratehdr](https://github.com/happyx94/ratehdr) (Go) and
-[ratehdr](https://www.npmjs.com/package/ratehdr) (npm), with the same parsing rules and test cases. One difference: two-digit years in RFC 850
-dates follow RFC 9110 here (nearest year no more than 50 years ahead) instead of the fixed 1969
-pivot the Go and npm versions use.
+[ratehdr](https://www.npmjs.com/package/ratehdr) (npm), with the same parsing rules and test cases.
 
 ```kotlin
 dependencies {

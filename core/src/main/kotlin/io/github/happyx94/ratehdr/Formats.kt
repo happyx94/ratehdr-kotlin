@@ -14,7 +14,7 @@ import java.time.ZonedDateTime
  *
  * RFC 850 dates have a two-digit year. RFC 9110 says to read it as the nearest matching year that
  * is not more than 50 years after [now], so on 2026-12-22, 22-Dec-76 is 2076 but 01-Jan-77 is
- * 1977. The Go and npm versions of ratehdr use a fixed 1969 pivot instead.
+ * 1977.
  */
 internal object HttpDate {
     private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
