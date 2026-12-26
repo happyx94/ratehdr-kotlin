@@ -1,5 +1,5 @@
 [versions]
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 okhttp = "5.5.1"
 junit5 = "5.14.5"
 mavenPublish = "0.37.0"
