@@ -47,7 +47,7 @@ public class RateLimitRetryInterceptor private constructor(builder: Builder) : I
     private val retryOn = builder.retryOn
     private val listener = builder.listener
     private val clock = builder.clock
-    internal var sleeper: Sleeper = Sleeper.THREAD
+    private val sleeper = builder.sleeper
 
     /** Same as `Builder().build()`. */
     public constructor() : this(Builder())
@@ -129,6 +129,7 @@ public class RateLimitRetryInterceptor private constructor(builder: Builder) : I
         internal var retryOn: RetryPredicate = RetryPredicate { it.code == 429 || it.code == 503 }
         internal var listener: WaitListener? = null
         internal var clock: Clock = Clock.systemUTC()
+        internal var sleeper: Sleeper = Sleeper.THREAD
 
         /** Retries after the first attempt. Default 2; 0 disables retries. */
         public fun maxRetries(n: Int): Builder = apply {

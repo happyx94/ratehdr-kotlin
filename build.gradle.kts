@@ -29,11 +29,20 @@ subprojects {
                 freeCompilerArgs.addAll("-Xjdk-release=11", "-Xsuppress-version-warnings")
             }
         }
-        extensions.configure<JavaPluginExtension> {
-            sourceCompatibility = JavaVersion.VERSION_11
-            targetCompatibility = JavaVersion.VERSION_11
+        // --release, not -source/-target, so javac also checks calls against the Java 11 API.
+        tasks.withType<JavaCompile>().configureEach {
+            options.release.set(11)
         }
+        // -PtestJdk=11 runs the tests on that JDK, to check the jars really work on the oldest
+        // supported Java. The JDK must be installed where Gradle can find it.
+        val testJdk = providers.gradleProperty("testJdk").orNull
+            ?.let { it.toIntOrNull() ?: error("testJdk must be a number, got $it") }
+        val toolchains = extensions.getByType<JavaToolchainService>()
         tasks.withType<Test>().configureEach {
+            if (testJdk != null) {
+                javaLauncher.set(toolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(testJdk)) })
+                systemProperty("ratehdr.testJdk", testJdk.toString())
+            }
             testLogging {
                 events("passed", "skipped", "failed")
                 exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

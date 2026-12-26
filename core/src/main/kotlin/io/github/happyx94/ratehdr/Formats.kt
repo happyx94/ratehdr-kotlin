@@ -6,10 +6,15 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import java.time.ZonedDateTime
 
 /**
  * HTTP-date (RFC 9110 section 5.6.7) in its three forms: IMF-fixdate, RFC 850 and asctime.
  * The day name is checked for shape only, like Go's http.ParseTime.
+ *
+ * RFC 850 dates have a two-digit year. RFC 9110 says to read it as the nearest matching year that
+ * is not more than 50 years after [now], so on 2026-12-22, 22-Dec-76 is 2076 but 01-Jan-77 is
+ * 1977. The Go and npm versions of ratehdr use a fixed 1969 pivot instead.
  */
 internal object HttpDate {
     private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -23,16 +28,35 @@ internal object HttpDate {
     // Sun Nov  6 08:49:37 1994
     private val ASCTIME = Regex("""[A-Z][a-z]{2} ([A-Z][a-z]{2}) ([ \d]\d) (\d{2}):(\d{2}):(\d{2}) (\d{4})""")
 
-    fun parse(v: String): Instant? {
+    fun parse(v: String, now: Instant): Instant? {
         IMF.matchEntire(v)?.destructured?.let { (d, mon, y, h, mi, s) ->
             return build(y.toInt(), mon, d.toInt(), h, mi, s)
         }
         RFC850.matchEntire(v)?.destructured?.let { (d, mon, yy, h, mi, s) ->
-            val y2 = yy.toInt()
-            return build(if (y2 >= 69) 1900 + y2 else 2000 + y2, mon, d.toInt(), h, mi, s)
+            return rfc850(yy.toInt(), mon, d.toInt(), h, mi, s, now)
         }
         ASCTIME.matchEntire(v)?.destructured?.let { (mon, d, h, mi, s, y) ->
             return build(y.toInt(), mon, d.trim().toInt(), h, mi, s)
+        }
+        return null
+    }
+
+    private fun rfc850(yy: Int, mon: String, day: Int, h: String, mi: String, s: String, now: Instant): Instant? {
+        // The window (now - 50 years, now + 50 years] holds exactly one year with these last two
+        // digits; null if that year has no such date (29 Feb).
+        val (low, high, base) = try {
+            val nowUtc = ZonedDateTime.ofInstant(now, ZoneOffset.UTC)
+            Triple(
+                nowUtc.minusYears(50).toInstant(),
+                nowUtc.plusYears(50).toInstant(),
+                nowUtc.year - Math.floorMod(nowUtc.year, 100) + yy,
+            )
+        } catch (ignored: DateTimeException) {
+            return null // now is too close to the ends of the Instant range
+        }
+        for (year in intArrayOf(base, base - 100, base + 100)) {
+            val t = build(year, mon, day, h, mi, s) ?: continue
+            if (t > low && t <= high) return t
         }
         return null
     }

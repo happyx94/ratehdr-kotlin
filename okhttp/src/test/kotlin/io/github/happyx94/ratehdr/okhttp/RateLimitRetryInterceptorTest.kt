@@ -36,9 +36,9 @@ class RateLimitRetryInterceptorTest {
     }
 
     private fun interceptor(configure: RateLimitRetryInterceptor.Builder.() -> Unit = {}): RateLimitRetryInterceptor =
-        RateLimitRetryInterceptor.Builder().apply(configure).build().also {
-            it.sleeper = RateLimitRetryInterceptor.Sleeper { _, d -> waits.add(d) }
-        }
+        RateLimitRetryInterceptor.Builder().apply(configure).apply {
+            sleeper = RateLimitRetryInterceptor.Sleeper { _, d -> waits.add(d) }
+        }.build()
 
     private fun client(i: RateLimitRetryInterceptor) = OkHttpClient.Builder().addInterceptor(i).build()
 
@@ -209,6 +209,41 @@ class RateLimitRetryInterceptorTest {
         repeat(100) {
             val d = RateLimitRetryInterceptor.backoff(it)
             assertTrue(d <= Duration.ofSeconds(30) && d >= Duration.ofMillis(250), "$d")
+        }
+    }
+
+    @Test
+    fun builderSleeperIsUsedAndDefaultIsReal() {
+        // Each built interceptor keeps the sleeper its builder had; a later change to the builder
+        // does not reach it.
+        val b = RateLimitRetryInterceptor.Builder()
+        val first = mutableListOf<Duration>()
+        b.sleeper = RateLimitRetryInterceptor.Sleeper { _, d -> first.add(d) }
+        val i = b.build()
+        b.sleeper = RateLimitRetryInterceptor.Sleeper { _, _ -> error("not this one") }
+        server.enqueue(status(429, "Retry-After", "7"))
+        server.enqueue(status(200))
+        get(i).use { assertEquals(200, it.code) }
+        assertEquals(1, first.size)
+        assertTrue(first[0] >= Duration.ofSeconds(7), "${first[0]}")
+        assertTrue(RateLimitRetryInterceptor.Builder().sleeper === RateLimitRetryInterceptor.Sleeper.THREAD)
+    }
+
+    @Test
+    fun threadSleeperInterruptKeepsFlag() {
+        server.enqueue(status(429, "Retry-After", "30"))
+        // Real sleeper. Interrupt the calling thread right before the wait starts.
+        val i = RateLimitRetryInterceptor.Builder().onWait { _, _, _, _ -> Thread.currentThread().interrupt() }.build()
+        val call = client(i).newCall(Request.Builder().url(server.url("/")).build())
+        try {
+            // Same thread on purpose; fails instead of hanging 30s if the interrupt is ignored.
+            org.junit.jupiter.api.Assertions.assertTimeout(Duration.ofSeconds(5)) {
+                val e = assertThrows<java.io.InterruptedIOException> { call.execute() }
+                assertTrue(e.cause is InterruptedException, "${e.cause}")
+                assertTrue(Thread.currentThread().isInterrupted)
+            }
+        } finally {
+            Thread.interrupted() // clear it for the next test
         }
     }
 }

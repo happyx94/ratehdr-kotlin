@@ -521,3 +521,66 @@ class FuzzTest {
         }
     }
 }
+
+class HttpDateTest {
+    @Test
+    fun rfc850TwoDigitYear() {
+        fun at(iso: String) = Instant.parse(iso)
+        val now = at("2026-12-22T02:15:00Z")
+        val cases = listOf(
+            "Tuesday, 22-Dec-26 02:16:00 GMT" to at("2026-12-22T02:16:00Z"),
+            "Sunday, 06-Nov-94 08:49:37 GMT" to at("1994-11-06T08:49:37Z"),
+            "Friday, 01-Jan-27 00:00:00 GMT" to at("2027-01-01T00:00:00Z"),
+            "Monday, 01-Jan-70 00:00:00 GMT" to at("2070-01-01T00:00:00Z"), // Go's pivot says 1970
+            "Tuesday, 22-Dec-76 02:15:00 GMT" to at("2076-12-22T02:15:00Z"), // exactly 50 years ahead
+            "Tuesday, 22-Dec-76 02:15:01 GMT" to at("1976-12-22T02:15:01Z"), // one second past that
+            "Saturday, 01-Jan-77 00:00:00 GMT" to at("1977-01-01T00:00:00Z"),
+            "Monday, 29-Feb-00 00:00:00 GMT" to at("2000-02-29T00:00:00Z"),
+            "Monday, 30-Feb-00 00:00:00 GMT" to null,
+        )
+        for ((input, want) in cases) {
+            assertEquals(want, HttpDate.parse(input, now), input)
+        }
+        // Across a century: in 2099, "01" is 2101 and "50" is 2050.
+        val late = at("2099-06-01T00:00:00Z")
+        assertEquals(at("2101-01-01T00:00:00Z"), HttpDate.parse("Saturday, 01-Jan-01 00:00:00 GMT", late))
+        assertEquals(at("2050-01-01T00:00:00Z"), HttpDate.parse("Saturday, 01-Jan-50 00:00:00 GMT", late))
+        // In 2099, "48" is 2148: 2048 is more than 50 years back.
+        assertEquals(at("2148-02-29T00:00:00Z"), HttpDate.parse("Saturday, 29-Feb-48 00:00:00 GMT", late))
+        // The other two forms keep their four-digit year whatever now is.
+        assertEquals(at("1994-11-06T08:49:37Z"), HttpDate.parse("Sun, 06 Nov 1994 08:49:37 GMT", late))
+        assertEquals(at("1994-11-06T08:49:37Z"), HttpDate.parse("Sun Nov  6 08:49:37 1994", late))
+    }
+
+    @Test
+    fun rfc850AroundLeapDayAndExtremeNow() {
+        val leap = Instant.parse("2028-02-29T12:00:00Z")
+        assertNull(HttpDate.parse("Tuesday, 29-Feb-78 12:00:00 GMT", leap)) // 2078 has no 29 Feb
+        assertEquals(Instant.parse("2078-02-28T12:00:00Z"), HttpDate.parse("Monday, 28-Feb-78 12:00:00 GMT", leap))
+        // Out-of-range now values skip the date instead of throwing.
+        for (now in listOf(Instant.MAX, Instant.MIN)) {
+            assertNull(HttpDate.parse("Sunday, 06-Nov-94 08:49:37 GMT", now))
+            RateLimitInfo.parseLines(listOf("Retry-After" to "Sunday, 06-Nov-94 08:49:37 GMT"), now)
+        }
+    }
+
+    @Test
+    fun resetHeaderRfc850UsesNow() {
+        val now = Instant.parse("2026-12-22T02:15:00Z")
+        assertEquals(Instant.parse("2070-01-01T00:00:00Z"), parseReset("Wednesday, 01-Jan-70 00:00:00 GMT", now))
+    }
+
+    @Test
+    fun runsOnRequestedJdk() {
+        // Guards the JDK 11 CI job: a typo in -PtestJdk would otherwise run on 17 and pass.
+        val want = System.getProperty("ratehdr.testJdk") ?: return
+        assertEquals(want.toInt(), Runtime.version().feature())
+    }
+
+    @Test
+    fun retryAfterRfc850UsesNow() {
+        val now = Instant.parse("2026-12-22T02:15:00Z")
+        val info = RateLimitInfo.parseLines(listOf("Retry-After" to "Tuesday, 22-Dec-26 02:15:30 GMT"), now)
+        assertEquals(Duration.ofSeconds(30), info.retryAfter)
+    }
+}
