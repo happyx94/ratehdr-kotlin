@@ -24,8 +24,29 @@ public enum class Scheme(public val label: String) {
     /** `anthropic-*-{limit,remaining,reset}`. */
     ANTHROPIC("anthropic"),
 
-    /** `x-ratelimit-{limit,remaining,reset}` without a suffix, used by GitHub, OpenRouter and others. */
+    /**
+     * `x-ratelimit-{limit,remaining,reset}` without a suffix, used by GitHub, OpenRouter, Discord,
+     * Reddit and others.
+     */
     X_RATELIMIT("x-ratelimit"),
+
+    /** `x-ratelimit-{name}-{limit,remaining,reset}`, with the bucket name before the field (Linear). */
+    X_RATELIMIT_NAMED("x-ratelimit-named"),
+
+    /**
+     * `x-rate-limit-{limit,remaining,reset}` plus the X API's `x-app-limit-24hour-*` and
+     * `x-user-limit-24hour-*` families.
+     */
+    X_RATELIMIT_DASHED("x-rate-limit"),
+
+    /** `x-hubspot-ratelimit-{max,remaining,interval-milliseconds}` and the daily pair. */
+    HUBSPOT("hubspot"),
+
+    /** `x-shopify-shop-api-call-limit`. */
+    SHOPIFY("shopify"),
+
+    /** `zendesk-ratelimit-{endpoint}` (`total=100; remaining=99; resets=41`). */
+    ZENDESK("zendesk"),
 }
 
 /**
@@ -63,8 +84,8 @@ public class Kind(public val value: String) {
 public class Limit @JvmOverloads constructor(
     /**
      * Identifies the bucket within its scheme: `requests`, `project-tokens`,
-     * `priority-input-tokens`, an IETF policy name, or a GitHub resource such as `core`.
-     * Never empty.
+     * `priority-input-tokens`, an IETF policy name, a GitLab throttle, a Discord bucket, or a
+     * GitHub resource such as `core`. Never empty.
      */
     public val name: String,
     /** What the bucket counts. */
@@ -74,7 +95,10 @@ public class Limit @JvmOverloads constructor(
     /** Size of the bucket (`x-ratelimit-limit`, `q`, and so on). */
     public val max: Long? = null,
     public val remaining: Long? = null,
-    /** Only sent by some APIs (`x-ratelimit-used` on GitHub). */
+    /**
+     * Only sent by some APIs (`x-ratelimit-used` on GitHub, `RateLimit-Observed` on GitLab,
+     * Shopify's call limit).
+     */
     public val used: Long? = null,
     /**
      * When the bucket is expected to be full again, or for IETF `RateLimit` the end of the
@@ -139,8 +163,25 @@ public class RateLimitInfo internal constructor(
      * [waitFor] and [waitForRetry].
      */
     public val retryAfter: Duration?,
+    /**
+     * True when the server says a 429 came from a limit on all of the caller's requests, not one
+     * route: Discord's `X-RateLimit-Global: true` or `X-RateLimit-Scope: global`. Pause every
+     * queue, not just the one for this route. `isGlobal()` from Java.
+     */
+    @get:JvmName("isGlobal")
+    public val global: Boolean = false,
+    /**
+     * Discord's `X-RateLimit-Scope` in lower case, sent only on a 429: `user` (a per-route limit
+     * for this bot or user), `global` (the caller's limit across all routes) or `shared` (a limit
+     * on the resource, which doesn't count toward Discord's invalid request limit). Null when not
+     * sent.
+     */
+    public val scope: String? = null,
 ) {
-    /** True when no header matched. */
+    /**
+     * True when no limit or `Retry-After` header matched. [global] and [scope] add no scheme, so
+     * they can be set on an empty result.
+     */
     public val isEmpty: Boolean get() = source.isEmpty()
 
     /** The first limit with the given kind, or null. */
@@ -191,7 +232,9 @@ public class RateLimitInfo internal constructor(
 
     override fun toString(): String =
         "RateLimitInfo(at=$at, source=${source.joinToString("|") { it.label }}, " +
-            "limits=$limits, retryAfter=$retryAfter)"
+            "limits=$limits, retryAfter=$retryAfter" +
+            (if (global) ", global=true" else "") +
+            (scope?.let { ", scope=$it" } ?: "") + ")"
 
     public companion object {
         /**

@@ -5,7 +5,8 @@ package io.github.happyx94.ratehdr
 // https://www.rfc-editor.org/rfc/rfc9651#section-4.2
 
 internal object StructuredFields {
-    class Item(val value: String, val params: Map<String, Bare>) {
+    /** [value] is the Token or String of a list member; [quota] the Integer of a draft 06 member. */
+    class Item(val value: String, val params: Map<String, Bare>, val quota: Long = 0) {
         fun intParam(k: String): Long? {
             val p = params[k] ?: return null
             return if (p.kind == 'i' && p.i >= 0) p.i else null
@@ -24,14 +25,18 @@ internal object StructuredFields {
         override fun fillInStackTrace(): Throwable = this
     }
 
-    /** Returns null when the field is malformed; per the draft the whole field is then ignored. */
-    fun parseList(s: String): List<Item>? = try {
-        P(s).list()
+    /**
+     * Returns null when the field is malformed; per the draft the whole field is then ignored.
+     * With [integerItems], members must be non-negative Integers (the draft 06 RateLimit-Policy)
+     * instead of Tokens or Strings.
+     */
+    fun parseList(s: String, integerItems: Boolean = false): List<Item>? = try {
+        P(s, integerItems).list()
     } catch (ignored: Malformed) {
         null
     }
 
-    private class P(val s: String) {
+    private class P(val s: String, val integerItems: Boolean) {
         var i = 0
 
         fun fail(): Nothing = throw Malformed()
@@ -61,8 +66,13 @@ internal object StructuredFields {
 
         fun item(): Item {
             val b = bare()
-            // The draft only allows Tokens or Strings as list members.
-            if (b.kind != 's' && b.kind != 't') fail()
+            // Draft 12 only allows Tokens or Strings as list members; the draft 06
+            // RateLimit-Policy is a list of non-negative Integers.
+            if (integerItems) {
+                if (b.kind != 'i' || b.i < 0) fail()
+            } else if (b.kind != 's' && b.kind != 't') {
+                fail()
+            }
             var params: MutableMap<String, Bare>? = null
             while (i < s.length && s[i] == ';') {
                 i++
@@ -76,7 +86,7 @@ internal object StructuredFields {
                 if (params == null) params = HashMap()
                 params[k] = v // last one wins, per RFC 9651
             }
-            return Item(b.s, params ?: emptyMap())
+            return Item(b.s, params ?: emptyMap(), b.i)
         }
 
         fun key(): String {

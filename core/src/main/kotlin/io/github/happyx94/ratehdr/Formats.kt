@@ -10,7 +10,8 @@ import java.time.ZonedDateTime
 
 /**
  * HTTP-date (RFC 9110 section 5.6.7) in its three forms: IMF-fixdate, RFC 850 and asctime.
- * The day name is checked for shape only, like Go's http.ParseTime.
+ * The day name is checked for shape only (three letters, or six to nine in RFC 850 dates); Go's
+ * http.ParseTime also rejects names that are not real days.
  *
  * RFC 850 dates have a two-digit year. RFC 9110 says to read it as the nearest matching year that
  * is not more than 50 years after [now], so on 2026-12-22, 22-Dec-76 is 2076 but 01-Jan-77 is
@@ -19,14 +20,16 @@ import java.time.ZonedDateTime
 internal object HttpDate {
     private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
+    // Day and month names are matched in any case, as Go's time.Parse does.
+
     // Sun, 06 Nov 1994 08:49:37 GMT
-    private val IMF = Regex("""[A-Z][a-z]{2}, (\d{2}) ([A-Z][a-z]{2}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT""")
+    private val IMF = Regex("""[A-Za-z]{3}, (\d{2}) ([A-Za-z]{3}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT""")
 
     // Sunday, 06-Nov-94 08:49:37 GMT
-    private val RFC850 = Regex("""[A-Z][a-z]{5,8}, (\d{2})-([A-Z][a-z]{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2}) GMT""")
+    private val RFC850 = Regex("""[A-Za-z]{6,9}, (\d{2})-([A-Za-z]{3})-(\d{2}) (\d{2}):(\d{2}):(\d{2}) GMT""")
 
     // Sun Nov  6 08:49:37 1994
-    private val ASCTIME = Regex("""[A-Z][a-z]{2} ([A-Z][a-z]{2}) ([ \d]\d) (\d{2}):(\d{2}):(\d{2}) (\d{4})""")
+    private val ASCTIME = Regex("""[A-Za-z]{3} ([A-Za-z]{3}) ([ \d]\d) (\d{2}):(\d{2}):(\d{2}) (\d{4})""")
 
     fun parse(v: String, now: Instant): Instant? {
         IMF.matchEntire(v)?.destructured?.let { (d, mon, y, h, mi, s) ->
@@ -62,7 +65,7 @@ internal object HttpDate {
     }
 
     private fun build(year: Int, mon: String, day: Int, h: String, mi: String, s: String): Instant? {
-        val m = MONTHS.indexOf(mon) + 1
+        val m = MONTHS.indexOfFirst { it.equals(mon, ignoreCase = true) } + 1
         if (m == 0) return null
         return try {
             LocalDateTime.of(year, m, day, h.toInt(), mi.toInt(), s.toInt()).toInstant(ZoneOffset.UTC)

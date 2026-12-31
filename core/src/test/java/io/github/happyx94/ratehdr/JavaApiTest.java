@@ -25,5 +25,8 @@ class JavaApiTest {
         assertNull(tokens.getMax());
         assertTrue(tokens.isExhausted());
         assertTrue(RateLimitInfo.parse(Map.of()).isEmpty());
+        RateLimitInfo discord = RateLimitInfo.parse(Map.of("X-RateLimit-Scope", List.of("global")), now);
+        assertTrue(discord.isGlobal());
+        assertEquals("global", discord.getScope());
     }
 }

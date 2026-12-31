@@ -505,6 +505,11 @@ class FuzzTest {
             "ratelimit-remaining", "ratelimit-reset", "x-ratelimit-limit", "x-ratelimit-reset",
             "x-ratelimit-reset-after", "x-ratelimit-remaining-tokens", "x-ratelimit-reset-requests",
             "anthropic-ratelimit-tokens-reset", "x-ratelimit-used",
+            "x-ratelimit-requests-reset", "x-ratelimit-endpoint-requests-remaining", "x-ratelimit-endpoint-name",
+            "x-rate-limit", "x-rate-limit-reset", "x-rate-limit-interval", "x-app-limit-24hour-limit",
+            "x-hubspot-ratelimit-max", "x-hubspot-ratelimit-interval-milliseconds", "x-hubspot-ratelimit-daily",
+            "x-shopify-shop-api-call-limit", "zendesk-ratelimit-tickets-index", "ratelimit-observed",
+            "ratelimit-name", "ratelimit-resettime", "x-ratelimit-bucket", "x-ratelimit-scope", "x-ratelimit-global",
         )
         val alphabet = "0123456789.;=,\"-:*?aqwrtcAZ ()\\/eEsmhnu\u00b5\t"
         repeat(20_000) {
